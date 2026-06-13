@@ -1,0 +1,103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == "Admin";
+    }
+
+    function isRWAdmin(rwId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (getUserData().role == "Admin" || getUserData().rwId == rwId);
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNumberId(id) {
+      return id is int || id is float;
+    }
+
+    // Users Collection rules
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (isAdmin() || request.auth.uid == userId);
+      allow update: if isSignedIn() && (isAdmin() || request.auth.uid == userId);
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    // Warga Collection rules
+    match /warga/{wargaId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isRWAdmin(request.resource.data.rwId);
+      allow update: if isSignedIn() && isRWAdmin(resource.data.rwId) && isRWAdmin(request.resource.data.rwId);
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    // RW Collection rules
+    match /rws/{rwId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAdmin();
+    }
+
+    // Iuran Collection rules
+    match /iuran/{iuranId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Transaksi Collection rules
+    match /transaksi/{transaksiId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Pengajuan Collection rules
+    match /pengajuan/{pengajuanId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (isRWAdmin(resource.data.rwId) || isRWAdmin(request.resource.data.rwId));
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    // Laporan Collection rules
+    match /laporan/{laporanId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (isRWAdmin(resource.data.rwId) || isRWAdmin(request.resource.data.rwId));
+      allow delete: if isSignedIn() && isAdmin();
+    }
+
+    // Mutasi Collection rules
+    match /mutasi/{mutasiId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Ronda Collection rules
+    match /ronda/{rondaId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isRWAdmin(request.resource.data.rwId);
+    }
+
+    // Kegiatan Collection rules
+    match /kegiatan/{kegiatanId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isRWAdmin(request.resource.data.rwId);
+    }
+  }
+}
